@@ -1,7 +1,11 @@
 package com.libreflow.engine
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.media.MediaPlayer
+import android.os.Build
+import android.widget.Toast
 import com.libreflow.R
 import com.libreflow.data.local.LibreFlowDatabase
 import com.libreflow.data.local.entity.ModelDownloadState
@@ -12,8 +16,6 @@ import com.libreflow.engine.audio.AudioCaptureManager
 import com.libreflow.engine.slm.FastPathEngine
 import com.libreflow.engine.slm.LlamaSlmEngine
 import com.libreflow.engine.vad.SileroVadEngine
-import com.libreflow.service.FlowAccessibilityService
-import com.libreflow.service.LibreFlowImeService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -90,9 +92,6 @@ class PipelineCoordinator(
                         return@launch
                     }
                 }
-
-                // Capture target focus node BEFORE starting overlay/mic transitions
-                FlowAccessibilityService.instance?.captureFocusedNode()
 
                 accumulatedSegments.clear()
                 fullAudioBuffer.clear()
@@ -189,7 +188,7 @@ class PipelineCoordinator(
                 val style = database.styleDao().getById(styleId)
                     ?: LibreFlowDatabase.defaultStyles().first()
                 val fastPathEnabled = preferences.fastPathEnabled.first()
-                val targetPkg = FlowAccessibilityService.instance?.activeTargetPackage
+                val targetPkg: String? = null
 
                 val slmStartMs = System.currentTimeMillis()
                 val bypass = FastPathEngine.shouldBypassSlm(rawText, fastPathEnabled, style.id)
@@ -216,12 +215,13 @@ class PipelineCoordinator(
                     "asrMs=$asrMs slmMs=$slmMs totalMs=$latencyMs bypass=$bypass words=$wordCount"
                 )
 
-                // Inject into target app (IME first if active, else Accessibility Service)
-                val ime = LibreFlowImeService.instance
-                if (ime != null && ime.isInputViewShown) {
-                    ime.commitDictatedText(polished)
-                } else {
-                    FlowAccessibilityService.instance?.insertText(polished)
+                // Copy cleanly to system clipboard for Gboard/paste
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(ClipData.newPlainText("LibreFlow", polished))
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    kotlinx.coroutines.withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                    }
                 }
 
                 database.transcriptionDao().insert(

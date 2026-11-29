@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import com.libreflow.LibreFlowApplication
 import com.libreflow.data.local.entity.TranscriptionEntity
 import com.libreflow.engine.PipelineState
-import com.libreflow.service.FlowAccessibilityService
 import com.libreflow.service.FlowOverlayService
 import com.libreflow.ui.components.FlowSwitch
 import com.libreflow.ui.components.HomeStatCard
@@ -84,7 +83,6 @@ fun HomeScreen(
 
     val pm = remember { context.getSystemService(android.os.PowerManager::class.java) }
     val canDrawOverlaysState = remember { androidx.compose.runtime.mutableStateOf(Settings.canDrawOverlays(context)) }
-    val isA11yEnabledState = remember { androidx.compose.runtime.mutableStateOf(isAccessibilityEnabled(context)) }
     val isBatteryUnrestrictedState = remember {
         androidx.compose.runtime.mutableStateOf(pm?.isIgnoringBatteryOptimizations(context.packageName) ?: true)
     }
@@ -94,7 +92,6 @@ fun HomeScreen(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 canDrawOverlaysState.value = Settings.canDrawOverlays(context)
-                isA11yEnabledState.value = isAccessibilityEnabled(context)
                 isBatteryUnrestrictedState.value = pm?.isIgnoringBatteryOptimizations(context.packageName) ?: true
             }
         }
@@ -103,7 +100,6 @@ fun HomeScreen(
     }
 
     val canDrawOverlays = canDrawOverlaysState.value
-    val isA11yEnabled = isA11yEnabledState.value
     val isBatteryUnrestricted = isBatteryUnrestrictedState.value
 
     LazyColumn(
@@ -159,7 +155,7 @@ fun HomeScreen(
                         )
                     }
 
-                    if (!hasMicPermission || !isA11yEnabled || !isBatteryUnrestricted) {
+                    if (!hasMicPermission || !isBatteryUnrestricted) {
                         Spacer(modifier = Modifier.height(14.dp))
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -172,25 +168,6 @@ fun HomeScreen(
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Text("Grant Mic")
-                                }
-                            }
-                            if (!isA11yEnabled) {
-                                OutlinedButton(
-                                    onClick = {
-                                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = androidx.compose.foundation.BorderStroke(1.5.dp, FlowDanger),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = FlowDanger)
-                                ) {
-                                    Icon(
-                                        imageVector = androidx.compose.material.icons.Icons.Rounded.ErrorOutline,
-                                        contentDescription = null,
-                                        tint = FlowDanger,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Enable Injector", color = FlowDanger)
                                 }
                             }
                             if (!isBatteryUnrestricted) {
@@ -309,16 +286,6 @@ fun HomeScreen(
             }
         }
     }
-}
-
-private fun isAccessibilityEnabled(context: Context): Boolean {
-    if (FlowAccessibilityService.instance != null) return true
-    val enabled = Settings.Secure.getString(
-        context.contentResolver,
-        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-    ) ?: return false
-    return enabled.contains("${context.packageName}/${FlowAccessibilityService::class.java.name}") ||
-        enabled.contains("${context.packageName}/.service.FlowAccessibilityService")
 }
 
 @Composable
